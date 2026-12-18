@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Meu Shôradar</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --card: #131822;
+      --border: #232b3b;
+      --text: #eef2f7;
+      --muted: #8b96ab;
+      --accent: #ff5722;
+      --green: #16a34a;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px 14px 48px;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    h1 { font-size: 1.25rem; margin: 0; }
+    .api-cfg {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    input, select, button {
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      padding: 10px 12px;
+      font-size: 0.92rem;
+    }
+    .api-cfg input { flex: 1; font-size: 0.82rem; color: var(--muted); }
+    .filtros {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .filtros .full { grid-column: 1 / -1; }
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .tabs button { flex: 1; font-weight: 600; cursor: pointer; }
+    .tabs button.active { border-color: var(--accent); color: var(--accent); }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 12px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .card img {
+      width: 100%;
+      height: 170px;
+      object-fit: cover;
+      background: #0d1118;
+    }
+    .card-body { padding: 12px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+    .title { font-size: 0.95rem; font-weight: 600; line-height: 1.3; }
+    .meta { font-size: 0.8rem; color: var(--muted); }
+    .comissao {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      background: rgba(22, 163, 74, 0.12);
+      border: 1px solid rgba(22, 163, 74, 0.35);
+      padding: 8px 10px;
+      border-radius: 10px;
+    }
+    .comissao strong { color: #4ade80; font-size: 1.05rem; }
+    .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: auto; }
+    .actions button { padding: 8px; font-size: 0.82rem; cursor: pointer; }
+    .status { font-size: 0.85rem; color: var(--muted); margin-bottom: 10px; }
+    .hidden { display: none; }
+    .fila-item {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+    textarea {
+      width: 100%;
+      min-height: 76px;
+      margin-top: 8px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      padding: 8px;
+      font-size: 0.85rem;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Meu Shôradar</h1>
+    <span id="contador-fila" class="meta">Fila: 0</span>
+  </header>
+
+  <div class="api-cfg">
+    <input id="api-url" type="url" value="http://127.0.0.1:8000" placeholder="URL do backend FastAPI" />
+    <button onclick="salvarApi()">Salvar API</button>
+  </div>
+
+  <div class="tabs">
+    <button id="tab-radar" class="active" onclick="trocarAba('radar')">Radar</button>
+    <button id="tab-fila" onclick="trocarAba('fila')">Fila de Vídeos</button>
+  </div>
+
+  <section id="sec-radar">
+    <div class="filtros">
+      <input id="keyword" class="full" type="text" placeholder="Palavra-chave (ex: cozinha, organizador, prata)" />
+      <input id="comissao-min" type="number" step="0.5" min="0" value="5" placeholder="Comissão mín. R$" />
+      <select id="sort-type">
+        <option value="5">Maior comissão</option>
+        <option value="2">Mais vendidos</option>
+        <option value="1">Relevância</option>
+      </select>
+      <button class="primary full" onclick="buscarRadar()">Buscar no Radar</button>
+    </div>
+
+    <div id="status" class="status">Pronto para buscar.</div>
+    <div id="lista-produtos" class="grid"></div>
+  </section>
+
+  <section id="sec-fila" class="hidden">
+    <div id="lista-fila"></div>
+  </section>
+
+  <script>
+    const STORAGE_FILA = "meu_shoradar_fila_v1";
+    const STORAGE_API = "meu_shoradar_api_v1";
+
+    const apiSalva = localStorage.getItem(STORAGE_API);
+    if (apiSalva) document.getElementById("api-url").value = apiSalva;
+
+    function salvarApi() {
+      const url = document.getElementById("api-url").value.trim().replace(/\/+$/, "");
+      localStorage.setItem(STORAGE_API, url);
+      alert("URL da API salva.");
+    }
+
+    function getApiUrl() {
+      return (localStorage.getItem(STORAGE_API) || document.getElementById("api-url").value).trim().replace(/\/+$/, "");
+    }
+
+    function getFila() {
+      try { return JSON.parse(localStorage.getItem(STORAGE_FILA) || "[]"); }
+      catch { return []; }
+    }
+
+    function setFila(items) {
+      localStorage.setItem(STORAGE_FILA, JSON.stringify(items));
+      atualizarContador();
+      renderFila();
+    }
+
+    function atualizarContador() {
+      document.getElementById("contador-fila").textContent = `Fila: ${getFila().length}`;
+    }
+
+    function trocarAba(aba) {
+      document.getElementById("sec-radar").classList.toggle("hidden", aba !== "radar");
+      document.getElementById("sec-fila").classList.toggle("hidden", aba !== "fila");
+      document.getElementById("tab-radar").classList.toggle("active", aba === "radar");
+      document.getElementById("tab-fila").classList.toggle("active", aba === "fila");
+      if (aba === "fila") renderFila();
+    }
+
+    function montarLegenda(p) {
+      return `Achadinho da Shopee: ${p.nome}\nPreço a partir de R$ ${Number(p.preco || 0).toFixed(2)}\nLink na bio / comentário: ${p.link_afiliado || ""}\n#shopee #achadinhos #shopeebrasil`;
+    }
+
+    async function buscarRadar() {
+      const status = document.getElementById("status");
+      const lista = document.getElementById("lista-produtos");
+      const kw = encodeURIComponent(document.getElementById("keyword").value.trim());
+      const cMin = encodeURIComponent(document.getElementById("comissao-min").value || 0);
+      const sort = encodeURIComponent(document.getElementById("sort-type").value);
+
+      status.textContent = "Consultando API da Shopee...";
+      lista.innerHTML = "";
+
+      try {
+        const res = await fetch(`/api/radar?keyword=${kw}&comissao_minima=${cMin}&sort_type=${sort}&limite=30`);
+        const data = await res.json();
+
+        if (data.erro) {
+          status.textContent = `Erro: ${data.erro}`;
+          return;
+        }
+
+        const produtos = data.produtos || [];
+        status.textContent = `${produtos.length} produto(s) encontrado(s).`;
+
+        produtos.forEach((p, idx) => {
+          const card = document.createElement("article");
+          card.className = "card";
+          card.innerHTML = `
+            <img src="${p.imagem || ""}" alt="${(p.nome || "").replace(/"/g, "&quot;")}" loading="lazy" />
+            <div class="card-body">
+              <div class="title">${p.nome || "Sem título"}</div>
+              <div class="meta">${p.loja || "Loja Shopee"} · ${p.vendas || 0} vendas · R$ ${Number(p.preco || 0).toFixed(2)}</div>
+              <div class="comissao">
+                <span class="meta">Taxa ${Number(p.comissao_taxa || 0).toFixed(1)}%</span>
+                <strong>R$ ${Number(p.comissao_reais || 0).toFixed(2)}</strong>
+              </div>
+              <div class="actions">
+                <button onclick="copiarLink(${idx})">Copiar link</button>
+                <button class="primary" onclick="adicionarFila(${idx})">+ Fila</button>
+              </div>
+            </div>
+          `;
+          card.dataset.produto = JSON.stringify(p);
+          lista.appendChild(card);
+        });
+
+        window.__radarProdutos = produtos;
+      } catch (err) {
+        status.textContent = `Falha ao conectar na API: ${err.message}`;
+      }
+    }
+
+    function copiarLink(idx) {
+      const p = (window.__radarProdutos || [])[idx];
+      if (!p || !p.link_afiliado) return alert("Link indisponível.");
+      navigator.clipboard?.writeText(p.link_afiliado);
+      alert("Link de afiliado copiado.");
+    }
+
+    function adicionarFila(idx) {
+      const p = (window.__radarProdutos || [])[idx];
+      if (!p) return;
+      const fila = getFila();
+      if (fila.some(item => String(item.id) === String(p.id))) {
+        return alert("Esse produto já está na fila.");
+      }
+      fila.unshift({ ...p, legenda: montarLegenda(p) });
+      setFila(fila);
+      alert("Adicionado à fila de vídeos.");
+    }
+
+    function copiarLegenda(id) {
+      const item = getFila().find(x => String(x.id) === String(id));
+      if (!item) return;
+      navigator.clipboard?.writeText(item.legenda || "");
+      alert("Legenda + link copiados.");
+    }
+
+    function removerFila(id) {
+      setFila(getFila().filter(x => String(x.id) !== String(id)));
+    }
+
+    function renderFila() {
+      const container = document.getElementById("lista-fila");
+      const fila = getFila();
+      if (!fila.length) {
+        container.innerHTML = '<p class="meta">Nenhum produto na fila ainda.</p>';
+        return;
+      }
+      container.innerHTML = fila.map(item => `
+        <div class="fila-item">
+          <div class="title">${item.nome}</div>
+          <div class="meta">Comissão estimada: R$ ${Number(item.comissao_reais || 0).toFixed(2)}</div>
+          <textarea onchange="editarLegenda('${item.id}', this.value)">${item.legenda || ""}</textarea>
+          <div class="actions" style="margin-top:8px;">
+            <button class="primary" onclick="copiarLegenda('${item.id}')">Copiar legenda</button>
+            <button onclick="removerFila('${item.id}')">Remover</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function editarLegenda(id, texto) {
+      const fila = getFila().map(x => String(x.id) === String(id) ? { ...x, legenda: texto } : x);
+      setFila(fila);
+    }
+
+    atualizarContador();
+  </script>
+</body>
+</html>
